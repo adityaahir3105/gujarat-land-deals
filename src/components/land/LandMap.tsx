@@ -8,7 +8,7 @@ import { CATEGORY_META, EntryCategory, PinMap } from '@/lib/land';
 import { ControlPoint, XY, solveAffine } from '@/lib/overlay';
 import { BoundaryCollection, MapShape, outerRings, ringCentroid } from '@/lib/geo';
 import { useT } from '@/lib/i18n';
-import type { ParcelFile } from '@/lib/parcels';
+import { ParcelFile, formatAcres } from '@/lib/parcels';
 
 export interface MapPin {
   survey: string;
@@ -285,10 +285,9 @@ export function LandMap({
           .bindTooltip(() => {
             const { look, t: tr } = lookRef.current;
             const lk = look?.get(p.n);
-            const ha = (p.a / 10000).toFixed(2);
             const lines = [
               `<b>${tr('Survey', 'સર્વે')} ${esc(p.n)}</b>${lk?.mine ? tr(' (your land)', ' (તમારી જમીન)') : ''}`,
-              `≈ ${ha} ${tr('ha on the map', 'હેક્ટર, નકશા પરથી')}${p.x ? ` · ${tr('number appears in several places', 'આ નંબર નકશામાં ઘણી જગ્યાએ છે')}` : ''}`,
+              `≈ ${formatAcres(p.a)} ${tr('acres on the map', 'એકર, નકશા પરથી')}${p.x ? ` · ${tr('number appears in several places', 'આ નંબર નકશામાં ઘણી જગ્યાએ છે')}` : ''}`,
               ...(lk?.lines ?? []),
             ];
             return lines.join('<br/>');

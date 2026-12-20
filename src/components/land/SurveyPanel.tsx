@@ -4,7 +4,7 @@ import { Crosshair, ExternalLink, LocateFixed, MapPinned, Trash2 } from 'lucide-
 import { CATEGORY_META, SurveyHistory, SurveyPin, entryTypeGu, entryTypeInfo } from '@/lib/land';
 import { isoToDmy } from './EntriesTable';
 import { useLang, useT } from '@/lib/i18n';
-import type { Located } from '@/lib/parcels';
+import { Located, formatAcres } from '@/lib/parcels';
 
 interface SurveyPanelProps {
   history: SurveyHistory | undefined;
@@ -56,7 +56,7 @@ export function SurveyPanel({
             {located.kind === 'exact'
               ? t(`On the village survey map: parcel ${located.parcel.n}`, `ગામના સર્વે નકશા પર: સર્વે ${located.parcel.n}`)
               : t(`On the village survey map: inside parcel ${located.parcel.n}`, `ગામના સર્વે નકશા પર: સર્વે ${located.parcel.n}ની અંદર`)}
-            {` · ≈ ${(located.parcel.a / 10000).toFixed(2)} ${t('ha on the drawing', 'હેક્ટર, ચિત્ર પરથી')}`}
+            {` · ≈ ${formatAcres(located.parcel.a)} ${t('acres on the drawing', 'એકર, ચિત્ર પરથી')}`}
           </p>
           {located.ambiguous && (
             <p className="mt-1 text-amber-300">
