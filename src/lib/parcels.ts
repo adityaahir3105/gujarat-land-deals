@@ -53,6 +53,15 @@ export interface ParcelManifest {
 
 export type ParcelIndex = Map<string, Parcel>;
 
+/** International acre. */
+export const SQ_M_PER_ACRE = 4046.8564224;
+
+/** "7.57" acres from m²; one decimal from 10 acres up. */
+export function formatAcres(m2: number): string {
+  const a = m2 / SQ_M_PER_ACRE;
+  return a >= 10 ? a.toFixed(1) : a.toFixed(2);
+}
+
 export function indexParcels(file: ParcelFile | null): ParcelIndex {
   return new Map((file?.parcels ?? []).map((p) => [p.n, p]));
 }
