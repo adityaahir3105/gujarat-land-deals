@@ -40,6 +40,7 @@ English or ગુજરાતી: switch with **EN / ગુજ** in the header. 
   triangle). The sheet is drawn under the pins with adjustable opacity, white paper see-through, so
   survey numbers can be pinned where they really are. Old hand-drawn sheets are not perfectly to
   scale; expect some local error. Use a full-resolution scan so the numbers are readable.
+- **Survey parcels**: every survey number traced from the re-survey village map (marked "Not Promulgated") is drawn on the map. Notices are placed on their parcel automatically (exact number, else the parent number, e.g. 260/1 for 260/1/p1, else the original survey), so "near my land" works without pinning each one. Parcels are coloured by their latest notice, your land is gold, and clicking a parcel opens its notices. The original map image can be laid on top to check. A number the map shows in several places is only placed once you pin it. Built with `python scripts/build_parcels.py <kmz>`; the KMZ stays private in `scripts/private/` and only neutral outlines and numbers are published.
 - **Village boundary**: the map opens on the village outline (gold) with the neighbouring villages
   dashed and labelled. Public data from DataMeet, see "Map" below.
 - **Import from Google Earth** (private to your browser): "Import KML / pins" takes a `.kml` or

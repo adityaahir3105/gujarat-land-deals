@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { MapPinned } from 'lucide-react';
-import { boundaries, boundaryFor, defaultVillage, watchFeed } from '@/data/land';
+import { boundaries, boundaryFor, defaultVillage, parcelsFor, watchFeed } from '@/data/land';
 import { LandLoader } from '@/components/land/LandLoader';
 import { T } from '@/components/LangToggle';
 
@@ -41,6 +41,7 @@ export default function Home() {
         seed={seed}
         watch={watchFeed}
         boundary={boundaryFor(village)}
+        parcelManifest={parcelsFor(village)}
         boundaryAttribution={boundaries.attribution}
       />
 

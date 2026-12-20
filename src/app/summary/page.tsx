@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { defaultVillage, watchFeed } from '@/data/land';
+import { defaultVillage, parcelsFor, watchFeed } from '@/data/land';
 import { SummaryLoader } from '@/components/land/SummaryLoader';
 import { T } from '@/components/LangToggle';
 
@@ -23,7 +23,7 @@ export default function SummaryPage() {
           />
         </p>
       </section>
-      <SummaryLoader village={village} seed={seed} watch={watchFeed} />
+      <SummaryLoader village={village} seed={seed} watch={watchFeed} parcelManifest={parcelsFor(village)} />
     </div>
   );
 }

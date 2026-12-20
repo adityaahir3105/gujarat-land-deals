@@ -1,0 +1,37 @@
+{
+ "કચ્છ|ભચાઉ|ચીરઈ મોટી": {
+  "village": "કચ્છ|ભચાઉ|ચીરઈ મોટી",
+  "parcelsUrl": "/land/chirai-moti/parcels.json",
+  "counts": {
+   "parcels": 1087,
+   "unnumbered": 191,
+   "named": 42
+  },
+  "source": "Re-survey village map of the village (marked Not Promulgated), parcels traced and pinned to the National Highway line on OpenStreetMap",
+  "caveat": "The source map is marked Not Promulgated: numbers and boundaries can still change. Traced outlines, typically 5–15 m off and more near the map edges. Areas are measured from the drawing. Not a legal or measured survey.",
+  "built": "2026-12-20",
+  "image": {
+   "url": "/land/chirai-moti/resurvey-map.webp",
+   "width": 4000,
+   "height": 3554,
+   "corners": {
+    "ll": [
+     70.200611,
+     23.167967
+    ],
+    "lr": [
+     70.325324,
+     23.168992
+    ],
+    "ur": [
+     70.324387,
+     23.271447
+    ],
+    "ul": [
+     70.19958,
+     23.270426
+    ]
+   }
+  }
+ }
+}
