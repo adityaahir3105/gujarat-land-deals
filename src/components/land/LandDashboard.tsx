@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Eraser, Layers, Sparkles, Upload } from 'lucide-react';
+import { Download, Eraser, Image as ImageIcon, Layers, Sparkles, Upload } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import {
+  CATEGORY_META,
   LandDataset,
   ParsedPage,
   PinMap,
@@ -37,6 +38,8 @@ import type { WatchFeed } from '@/lib/watch';
 import { BoundaryCollection, ShapeLayer, planKmlImport, readKmlFile } from '@/lib/geo';
 import { ImportedShapes } from './ImportedShapes';
 import { useLang, useT } from '@/lib/i18n';
+import { ParcelManifest, indexParcels, locateSurvey, parcelPins, useParcels } from '@/lib/parcels';
+import type { ParcelLook } from './LandMap';
 import { SurveyPanel } from './SurveyPanel';
 
 interface LandDashboardProps {
@@ -46,6 +49,8 @@ interface LandDashboardProps {
   /** Public outline of the village and its neighbours, when the boundary data has it. */
   boundary?: BoundaryCollection;
   boundaryAttribution?: string;
+  /** Survey-parcel layer from the re-survey village map, when the village has one. */
+  parcelManifest?: ParcelManifest;
 }
 
 function localToday() {
@@ -66,7 +71,7 @@ function Stat({ label, value, sub }: { label: string; value: number | string; su
 const smallBtn =
   'inline-flex items-center gap-1.5 rounded-md border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-300 transition-colors hover:border-zinc-500 hover:text-zinc-100';
 
-export function LandDashboard({ village, seed, watch, boundary, boundaryAttribution = '' }: LandDashboardProps) {
+export function LandDashboard({ village, seed, watch, boundary, boundaryAttribution = '', parcelManifest }: LandDashboardProps) {
   // This component only renders in the browser (see LandLoader), so storage is safe to read here.
   const [imports, setImports] = useState<LandDataset | null>(() => landStorage.loadImports(seed));
   const [pins, setPins] = useState<PinMap>(() => landStorage.loadPins(seed));
@@ -103,12 +108,21 @@ export function LandDashboard({ village, seed, watch, boundary, boundaryAttribut
     return new Set(data.entries.filter((e) => !seen.has(e.entryNo)).map((e) => e.entryNo));
   }, [data, seenBefore]);
 
-  const relations = useMemo(
-    () => relateAll(data.entries, myLand, { pins, radiusKm: nearby.radiusKm, numberWindow: nearby.numberWindow }),
-    [data, myLand, pins, nearby]
-  );
   const mySet = useMemo(() => new Set(myLand), [myLand]);
   const histories = useMemo(() => surveyHistories(data), [data]);
+
+  // Survey parcels: every notice the village map can place gets a position, so distances work
+  // without pinning each survey by hand. Pins you set yourself always win.
+  const parcelState = useParcels(parcelManifest);
+  const parcelIndex = useMemo(() => indexParcels(parcelState.file), [parcelState.file]);
+  const autoPins = useMemo(() => parcelPins(parcelIndex, [...histories.keys(), ...myLand], pins), [parcelIndex, histories, myLand, pins]);
+  const placedPins = useMemo(() => ({ ...autoPins, ...pins }), [autoPins, pins]);
+  const [showMapImage, setShowMapImage] = useState(false);
+
+  const relations = useMemo(
+    () => relateAll(data.entries, myLand, { pins: placedPins, radiusKm: nearby.radiusKm, numberWindow: nearby.numberWindow }),
+    [data, myLand, placedPins, nearby]
+  );
   const patterns = useMemo(() => findPatterns(data), [data]);
 
   const months = useMemo(() => monthRange(today.slice(0, 7), 24), [today]);
@@ -154,7 +168,65 @@ export function LandDashboard({ village, seed, watch, boundary, boundaryAttribut
     [shapeLayers, mySet]
   );
   const mapBoundary = useMemo(() => (boundary ? { data: boundary, attribution: boundaryAttribution } : undefined), [boundary, boundaryAttribution]);
-  const unpinned = useMemo(() => [...histories.keys()].filter((s) => !pins[s]).length, [histories, pins]);
+  const unpinned = useMemo(() => [...histories.keys()].filter((s) => !placedPins[s]).length, [histories, placedPins]);
+
+  // How each parcel is drawn, and which notice surveys sit on it.
+  const parcelInfo = useMemo(() => {
+    const look = new Map<string, ParcelLook & { surveys: string[]; latest?: string }>();
+    const get = (n: string) => look.get(n) ?? (look.set(n, { surveys: [], lines: [] }), look.get(n)!);
+    for (const [survey, h] of histories) {
+      const loc = locateSurvey(parcelIndex, survey, pins[survey]);
+      if (!loc) continue;
+      const lk = get(loc.parcel.n);
+      lk.surveys.push(survey);
+      const last = h.entries[h.entries.length - 1];
+      if (!lk.latest || last.date > lk.latest) {
+        lk.latest = last.date;
+        lk.fill = CATEGORY_META[entryTypeInfo(last.typeGu).category].color;
+      }
+    }
+    for (const s of myLand) {
+      const loc = locateSurvey(parcelIndex, s, pins[s]);
+      // A number the map shows in several places is only marked once your pin says which piece.
+      if (!loc || loc.ambiguous) continue;
+      const lk = get(loc.parcel.n);
+      lk.mine = true;
+      lk.mineRing = loc.parcel.r.length > 1 ? loc.ring : null;
+    }
+    for (const lk of look.values()) {
+      if (lk.surveys.length) {
+        const n = lk.surveys.reduce((sum, s) => sum + (histories.get(s)?.entries.length ?? 0), 0);
+        lk.lines = [t(`${n} notice${n === 1 ? '' : 's'} · ${lk.surveys.join(', ')}`, `${n} નોંધ · ${lk.surveys.join(', ')}`)];
+      }
+    }
+    return look;
+  }, [histories, parcelIndex, pins, myLand, t]);
+  const selectedLoc = useMemo(() => (selected ? locateSurvey(parcelIndex, selected, pins[selected]) : null), [selected, parcelIndex, pins]);
+  const located = useMemo(() => [...histories.keys()].filter((s) => locateSurvey(parcelIndex, s)?.at).length, [histories, parcelIndex]);
+
+  function selectParcel(n: string) {
+    const on = parcelInfo.get(n)?.surveys ?? [];
+    select(histories.has(n) ? n : on.length === 1 ? on[0] : n);
+  }
+
+  const mapImage = parcelManifest?.image;
+  const mapImageOverlay = useMemo(
+    () =>
+      mapImage
+        ? {
+            id: 'village-map-image',
+            url: mapImage.url,
+            opacity: 0.85,
+            // Three corners fix the image (an affine fit); KML gives lower-left, lower-right, upper-right.
+            points: [
+              { img: { x: 0, y: mapImage.height }, geo: { lng: mapImage.corners.ll[0], lat: mapImage.corners.ll[1] } },
+              { img: { x: mapImage.width, y: mapImage.height }, geo: { lng: mapImage.corners.lr[0], lat: mapImage.corners.lr[1] } },
+              { img: { x: mapImage.width, y: 0 }, geo: { lng: mapImage.corners.ur[0], lat: mapImage.corners.ur[1] } },
+            ],
+          }
+        : null,
+    [mapImage]
+  );
 
   function updateMyLand(next: string[]) {
     setMyLand(next);
@@ -466,7 +538,7 @@ export function LandDashboard({ village, seed, watch, boundary, boundaryAttribut
         relations={relations}
         nearby={nearby}
         onChangeNearby={updateNearby}
-        pins={pins}
+        pins={placedPins}
         today={today}
         monthsImported={data.months.length}
         onSelect={select}
@@ -480,13 +552,25 @@ export function LandDashboard({ village, seed, watch, boundary, boundaryAttribut
             <div>
               <h3 className="text-lg font-semibold text-zinc-100">{t('Map', 'નકશો')}</h3>
               <p className="text-xs text-zinc-500">
-                {t(
-                  `${Object.keys(pins).length} survey nos. pinned · ${unpinned} in the notices not pinned yet`,
-                  `${Object.keys(pins).length} સર્વે નં. નકશા પર · નોંધોમાંના ${unpinned} હજુ નકશા પર નથી`
-                )}
+                {parcelState.status === 'ready'
+                  ? t(
+                      `${located} of ${histories.size} survey nos. in the notices found on the village map · ${Object.keys(pins).length} pinned by you · ${unpinned} not placed`,
+                      `નોંધોના ${histories.size}માંથી ${located} સર્વે નં. ગામ નકશા પર મળ્યા · ${Object.keys(pins).length} તમે પિન કર્યા · ${unpinned} મુકાયા નથી`
+                    )
+                  : parcelState.status === 'loading'
+                    ? t('Loading the village survey map…', 'ગામનો સર્વે નકશો લોડ થાય છે…')
+                    : t(
+                        `${Object.keys(pins).length} survey nos. pinned · ${unpinned} in the notices not pinned yet`,
+                        `${Object.keys(pins).length} સર્વે નં. નકશા પર · નોંધોમાંના ${unpinned} હજુ નકશા પર નથી`
+                      )}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              {mapImage && (
+                <button className={cn(smallBtn, showMapImage && 'border-accent/60 text-accent')} onClick={() => setShowMapImage((v) => !v)} aria-pressed={showMapImage}>
+                  <ImageIcon className="h-3.5 w-3.5" /> {showMapImage ? t('Hide map image', 'નકશાનું ચિત્ર છુપાવો') : t('Original map image', 'મૂળ નકશાનું ચિત્ર')}
+                </button>
+              )}
               <button className={cn(smallBtn, placing === 'center' && 'border-accent/60 text-accent')} onClick={() => setPlacing(placing === 'center' ? null : 'center')}>
                 {placing === 'center' ? t('Click the map… (cancel)', 'નકશા પર ક્લિક કરો… (રદ)') : t('Set village centre', 'ગામનું કેન્દ્ર બદલો')}
               </button>
@@ -523,13 +607,23 @@ export function LandDashboard({ village, seed, watch, boundary, boundaryAttribut
             placing={placing !== null}
             onPlace={onPlace}
             onSelect={select}
-            overlays={sheets
-              .filter((s) => s.visible && s.points.length === 3 && s.id !== align?.id)
-              .map((s) => ({ id: s.id, url: s.url, points: s.points, opacity: s.opacity }))}
+            overlays={[
+              ...(showMapImage && mapImageOverlay ? [mapImageOverlay] : []),
+              ...sheets
+                .filter((s) => s.visible && s.points.length === 3 && s.id !== align?.id)
+                .map((s) => ({ id: s.id, url: s.url, points: s.points, opacity: s.opacity })),
+            ]}
             alignPoints={align?.geo}
             boundary={mapBoundary}
             shapes={mapShapes}
+            parcels={parcelState.file}
+            parcelLook={parcelInfo}
+            selectedParcel={selectedLoc?.parcel.n ?? null}
+            onSelectParcel={selectParcel}
           />
+          {parcelState.status === 'error' && (
+            <p className="mt-2 text-xs text-amber-300">{t('The village survey map could not be loaded. Pins still work.', 'ગામનો સર્વે નકશો લોડ ન થયો. પિન ચાલુ છે.')}</p>
+          )}
           <ImportedShapes
             layers={shapeLayers}
             onToggle={(id) => updateShapes(shapeLayers.map((l) => (l.id === id ? { ...l, visible: !l.visible } : l)))}
@@ -570,6 +664,14 @@ export function LandDashboard({ village, seed, watch, boundary, boundaryAttribut
             onPickImage={pickImagePoint}
           />
           {mapNotice && <p className="mt-2 text-xs text-zinc-300">{mapNotice}</p>}
+          {parcelManifest && (
+            <p className="mt-2 text-xs text-zinc-500">
+              {t(
+                `Yellow lines are survey parcels traced from the re-survey village map (marked "Not Promulgated", so numbers and boundaries can still change; outlines are about 5–15 m off, more near the map edges, and areas are from the drawing). Parcels named in notices are coloured by the latest notice; yours are gold. Click a parcel to see its notices. A number the map shows in several places is only placed once you pin it.`,
+                `પીળી રેખાઓ ફરી માપણીના ગામ નકશા પરથી દોરેલી સર્વે નંબરની હદ છે (નકશા પર "Not Promulgated" લખેલું છે, એટલે નંબર અને હદ હજુ બદલાઈ શકે; રેખાઓ આશરે 5–15 મીટર ખસેલી હોઈ શકે, કિનારી પાસે વધુ, અને ક્ષેત્રફળ ચિત્ર પરથી છે). નોંધમાં આવેલા સર્વે છેલ્લી નોંધ પ્રમાણે રંગેલા છે; તમારા સોનેરી છે. સર્વે પર ક્લિક કરો એટલે તેની નોંધો દેખાશે. જે નંબર નકશામાં ઘણી જગ્યાએ છે તે તમે પિન કરો ત્યારે જ મુકાય છે.`
+              )}
+            </p>
+          )}
           <p className="mt-2 text-xs text-zinc-500">
             {t(
               'e-Chavdi lists survey numbers, not coordinates, and plot boundaries need the official village map. Pick a survey number from the notices, check where it lies on the AnyRoR / survey office village map, then pin it here once. Pins stay in this browser; export KML to open them in Google Earth.',
@@ -593,6 +695,9 @@ export function LandDashboard({ village, seed, watch, boundary, boundaryAttribut
               survey={selected}
               history={histories.get(selected)}
               pin={pins[selected]}
+              located={selectedLoc}
+              related={(selectedLoc && parcelInfo.get(selectedLoc.parcel.n)?.surveys.filter((s) => s !== selected)) || []}
+              onSelect={select}
               placing={placing === 'pin'}
               gpsError={gpsError}
               onStartPlacing={() => setPlacing('pin')}
@@ -658,7 +763,7 @@ export function LandDashboard({ village, seed, watch, boundary, boundaryAttribut
 
       <Card className="p-4 md:p-5">
         <h3 className="mb-4 text-lg font-semibold text-zinc-100">{t('Notices', 'નોંધો')}</h3>
-        <EntriesTable entries={data.entries} pins={pins} today={today} selected={selected} onSelect={select} relations={relations} fresh={fresh} />
+        <EntriesTable entries={data.entries} pins={placedPins} today={today} selected={selected} onSelect={select} relations={relations} fresh={fresh} />
       </Card>
 
       <Card className="p-4 md:p-5">

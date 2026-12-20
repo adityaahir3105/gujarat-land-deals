@@ -9,6 +9,7 @@ import type { VillageConfig } from '@/data/land/villages';
 import { cn } from '@/lib/utils';
 import { WATCH_SCOPE_GU, WATCH_SCOPE_LABEL, WatchFeed, sortWatchItems } from '@/lib/watch';
 import { useLang, useT } from '@/lib/i18n';
+import { ParcelManifest, indexParcels, parcelPins, useParcels } from '@/lib/parcels';
 import { monthName } from './ActivityChart';
 import { isoToDmy } from './EntriesTable';
 
@@ -16,6 +17,7 @@ interface SummaryViewProps {
   village: VillageConfig;
   seed: LandDataset;
   watch: WatchFeed;
+  parcelManifest?: ParcelManifest;
 }
 
 const isSale = (e: ChavdiEntry) => entryTypeInfo(e.typeGu).en === 'Sale';
@@ -38,11 +40,12 @@ function BigNumber({ value, en, gu, sub }: { value: number; en: string; gu: stri
   );
 }
 
-export function SummaryView({ village, seed, watch }: SummaryViewProps) {
+export function SummaryView({ village, seed, watch, parcelManifest }: SummaryViewProps) {
   // Client-only (see SummaryLoader): reads this browser's imports and private "my land".
   const [imports] = useState(() => landStorage.loadImports(seed));
   const [myLand] = useState(() => landStorage.loadMyLand(seed));
-  const [pins] = useState(() => landStorage.loadPins(seed));
+  const [ownPins] = useState(() => landStorage.loadPins(seed));
+  const parcelState = useParcels(parcelManifest);
   const [nearby] = useState(() => landStorage.loadNearby(seed));
   const [today] = useState(localToday);
   const [span, setSpan] = useState<12 | 24>(12);
@@ -59,6 +62,13 @@ export function SummaryView({ village, seed, watch }: SummaryViewProps) {
   const imported = new Set(data.months);
 
   // Only reliable relations count as "near" here; close survey numbers are a guess.
+  // The village survey map places most survey numbers, so "near my land" works without hand pins.
+  const pins = useMemo(() => {
+    const index = indexParcels(parcelState.file);
+    const surveys = [...myLand, ...inSpan.flatMap((e) => e.surveys.map((x) => x.survey))];
+    return { ...parcelPins(index, surveys, ownPins), ...ownPins };
+  }, [parcelState.file, myLand, inSpan, ownPins]);
+
   const relations = useMemo(
     () => relateAll(inSpan, myLand, { pins, radiusKm: nearby.radiusKm, numberWindow: 0 }),
     [inSpan, myLand, pins, nearby.radiusKm]

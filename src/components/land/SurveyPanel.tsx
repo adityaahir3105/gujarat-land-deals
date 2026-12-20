@@ -4,6 +4,7 @@ import { Crosshair, ExternalLink, LocateFixed, MapPinned, Trash2 } from 'lucide-
 import { CATEGORY_META, SurveyHistory, SurveyPin, entryTypeGu, entryTypeInfo } from '@/lib/land';
 import { isoToDmy } from './EntriesTable';
 import { useLang, useT } from '@/lib/i18n';
+import type { Located } from '@/lib/parcels';
 
 interface SurveyPanelProps {
   history: SurveyHistory | undefined;
@@ -15,12 +16,30 @@ interface SurveyPanelProps {
   onCancelPlacing: () => void;
   onUseGps: () => void;
   onRemovePin: () => void;
+  /** Where the village survey map puts this number, if it has it. */
+  located?: Located | null;
+  /** Other survey numbers in the notices that sit on the same parcel (e.g. 60/p1, 60/p2). */
+  related?: string[];
+  onSelect?: (survey: string) => void;
 }
 
 const btn =
   'inline-flex items-center gap-1.5 rounded-md border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-200 transition-colors hover:border-zinc-500 hover:bg-zinc-800';
 
-export function SurveyPanel({ history, survey, pin, placing, gpsError, onStartPlacing, onCancelPlacing, onUseGps, onRemovePin }: SurveyPanelProps) {
+export function SurveyPanel({
+  history,
+  survey,
+  pin,
+  placing,
+  gpsError,
+  onStartPlacing,
+  onCancelPlacing,
+  onUseGps,
+  onRemovePin,
+  located,
+  related = [],
+  onSelect,
+}: SurveyPanelProps) {
   const t = useT();
   const gu = useLang() === 'gu';
   return (
@@ -31,11 +50,44 @@ export function SurveyPanel({ history, survey, pin, placing, gpsError, onStartPl
         {history && history.khatas.length > 0 && <p className="text-xs text-zinc-400">{t('Khata', 'ખાતા')} {history.khatas.join(', ')}</p>}
       </div>
 
+      {located && (
+        <div className="rounded-md border border-zinc-800 bg-zinc-950/40 p-2 text-xs text-zinc-300">
+          <p>
+            {located.kind === 'exact'
+              ? t(`On the village survey map: parcel ${located.parcel.n}`, `ગામના સર્વે નકશા પર: સર્વે ${located.parcel.n}`)
+              : t(`On the village survey map: inside parcel ${located.parcel.n}`, `ગામના સર્વે નકશા પર: સર્વે ${located.parcel.n}ની અંદર`)}
+            {` · ≈ ${(located.parcel.a / 10000).toFixed(2)} ${t('ha on the drawing', 'હેક્ટર, ચિત્ર પરથી')}`}
+          </p>
+          {located.ambiguous && (
+            <p className="mt-1 text-amber-300">
+              {t(
+                `This number appears in ${located.parcel.r.length} places on the map. Pin it to say which one.`,
+                `આ નંબર નકશામાં ${located.parcel.r.length} જગ્યાએ છે. કયો છે તે બતાવવા પિન કરો.`
+              )}
+            </p>
+          )}
+          {related.length > 0 && (
+            <div className="mt-1 flex flex-wrap items-center gap-1">
+              <span className="text-zinc-500">{t('Also on this parcel in the notices:', 'નોંધોમાં આ જ સર્વેના બીજા ભાગ:')}</span>
+              {related.map((s) => (
+                <button key={s} onClick={() => onSelect?.(s)} className="rounded border border-zinc-700 px-1.5 py-0.5 tabular-nums text-zinc-300 hover:border-zinc-500">
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="space-y-2">
         {pin ? (
           <p className="text-xs text-zinc-400">
             {t('Pinned at', 'નકશા પર સ્થાન')} {pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}
             {pin.note ? ` · ${pin.note}` : ''}
+          </p>
+        ) : located?.at ? (
+          <p className="text-xs text-zinc-400">
+            {t('Placed from the village survey map. Pin it yourself only if it is somewhere else.', 'ગામના સર્વે નકશા પરથી મુકાયો છે. બીજી જગ્યાએ હોય તો જ જાતે પિન કરો.')}
           </p>
         ) : (
           <p className="text-xs text-zinc-400">
